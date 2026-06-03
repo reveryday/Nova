@@ -166,8 +166,19 @@ class NovaApp {
     this.canvas.height = rect.height;
   }
 
-  loadData() {
-    const raw = localStorage.getItem('nova_diaries') || localStorage.getItem('astro_diaries');
+  async loadData() {
+    let raw = null;
+    if (typeof window !== 'undefined' && window.__TAURI__ !== undefined) {
+      try {
+        raw = await window.__TAURI__.core.invoke('load_data');
+      } catch (err) {
+        console.error('Failed to load data from Tauri:', err);
+      }
+    }
+    if (!raw) {
+      raw = localStorage.getItem('nova_diaries') || localStorage.getItem('astro_diaries');
+    }
+
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
@@ -195,7 +206,14 @@ class NovaApp {
   }
 
   saveData() {
-    localStorage.setItem('nova_diaries', JSON.stringify({ diaries: this.diaries, links: this.links }));
+    const serialized = JSON.stringify({ diaries: this.diaries, links: this.links });
+    localStorage.setItem('nova_diaries', serialized);
+
+    if (typeof window !== 'undefined' && window.__TAURI__ !== undefined) {
+      window.__TAURI__.core.invoke('save_data', { data: serialized }).catch(err => {
+        console.error('Failed to save data to Tauri:', err);
+      });
+    }
   }
 
   normalizeLinks() {
