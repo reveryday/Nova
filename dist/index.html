@@ -7,15 +7,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="icon" type="image/png" href="./assets/nova-logo-9BW0fMQZ.png">
-  <script type="module" crossorigin src="./assets/index-BIUdcCLm.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CxQZTQQh.css">
+  <link rel="icon" type="image/png" href="./assets/nova-logo-CGenucp3.png">
+  <script type="module" crossorigin src="./assets/index-C79ygzGb.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D2Ccui_-.css">
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <img class="brand-mark" src="./assets/nova-logo-9BW0fMQZ.png" alt="Nova logo">
+        <img class="brand-mark" src="./assets/nova-logo-CGenucp3.png" alt="Nova logo">
         <div>
           <div class="brand-name">Nova</div>
           <div class="brand-subtitle"><span id="toolbar-stars-count">0</span> 篇记录 · <span id="toolbar-days-count">1</span> 天</div>
@@ -38,6 +38,7 @@
           <div class="more-menu-panel" id="more-menu-panel" role="menu">
             <button class="menu-item" id="data-export" type="button" role="menuitem"><span>⇧</span><strong>导出数据</strong></button>
             <button class="menu-item" id="data-import-btn" type="button" role="menuitem"><span>⇩</span><strong>导入数据</strong></button>
+            <button class="menu-item" id="shortcuts-help-btn" type="button" role="menuitem"><span>⌨</span><strong>快捷键说明</strong></button>
           </div>
         </div>
         <input type="file" id="data-import-file" hidden accept=".json">
@@ -60,7 +61,7 @@
             <div class="notes-list-pane">
               <div class="notes-list-toolbar">
                 <span>日记</span>
-                <button class="icon-text-btn compact" id="collapse-list-btn" title="隐藏列表" aria-label="隐藏列表">◀</button>
+                <button class="icon-text-btn compact" id="collapse-list-btn" title="隐藏列表" aria-label="隐藏列表">‹</button>
               </div>
               <div class="notes-list" id="notes-list-container"></div>
             </div>
@@ -76,6 +77,26 @@
         </section>
       </div>
     </main>
+  </div>
+
+  <div class="shortcuts-modal" id="shortcuts-modal" style="display: none;">
+    <div class="shortcuts-modal-content">
+      <div class="shortcuts-modal-header">
+        <h3>快捷键说明</h3>
+        <button class="shortcuts-modal-close" id="shortcuts-modal-close">&times;</button>
+      </div>
+      <div class="shortcuts-modal-body">
+        <div class="shortcut-row"><span class="shortcut-desc">新增日记</span><span class="shortcut-key-wrapper"><kbd class="shortcut-key">Ctrl</kbd> + <kbd class="shortcut-key">Alt</kbd> + <kbd class="shortcut-key">N</kbd></span></div>
+        <div class="shortcut-row"><span class="shortcut-desc">保存日记 (编辑中)</span><span class="shortcut-key-wrapper"><kbd class="shortcut-key">Ctrl</kbd> + <kbd class="shortcut-key">S</kbd></span></div>
+        <div class="shortcut-row"><span class="shortcut-desc">取消编辑 (编辑中)</span><span class="shortcut-key-wrapper"><kbd class="shortcut-key">Esc</kbd></span></div>
+        <div class="shortcut-row"><span class="shortcut-desc">删除当前选中日记</span><span class="shortcut-key-wrapper"><kbd class="shortcut-key">Delete</kbd></span></div>
+        <div class="shortcut-row"><span class="shortcut-desc">显示/折叠侧边栏</span><span class="shortcut-key-wrapper"><kbd class="shortcut-key">Ctrl</kbd> + <kbd class="shortcut-key">B</kbd></span></div>
+        <div class="shortcut-row"><span class="shortcut-desc">切换星谱视图</span><span class="shortcut-key-wrapper"><kbd class="shortcut-key">1</kbd></span></div>
+        <div class="shortcut-row"><span class="shortcut-desc">切换列表视图</span><span class="shortcut-key-wrapper"><kbd class="shortcut-key">2</kbd></span></div>
+        <div class="shortcut-row"><span class="shortcut-desc">聚焦搜索框</span><span class="shortcut-key-wrapper"><kbd class="shortcut-key">/</kbd></span></div>
+        <div class="shortcut-row"><span class="shortcut-desc">自适应画布 (星谱)</span><span class="shortcut-key-wrapper"><kbd class="shortcut-key">F</kbd></span></div>
+      </div>
+    </div>
   </div>
 
 </body>

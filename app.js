@@ -98,6 +98,12 @@ class NovaApp {
     this.tooltip = document.createElement('div');
     this.tooltip.className = 'canvas-tooltip';
     document.body.appendChild(this.tooltip);
+    this.contextMenu = document.createElement('div');
+    this.contextMenu.className = 'custom-context-menu';
+    document.body.appendChild(this.contextMenu);
+    this.shortcutsHelpBtn = document.getElementById('shortcuts-help-btn');
+    this.shortcutsModal = document.getElementById('shortcuts-modal');
+    this.shortcutsModalClose = document.getElementById('shortcuts-modal-close');
     this.applySavedTheme();
     this.applySavedListWidth();
     this.applySavedListState();
@@ -249,6 +255,7 @@ class NovaApp {
   switchView(viewName) {
     this.currentView = viewName;
     if (viewName !== 'galaxy') this.hideTooltip();
+    this.hideContextMenu();
     this.segBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.view === viewName));
     document.querySelectorAll('.view-pane').forEach(pane => {
       pane.classList.toggle('active', pane.id === `pane-${viewName}`);
@@ -293,6 +300,14 @@ class NovaApp {
         this.selectedNoteId = note.id;
         this.renderNotesList();
         this.renderNoteDetail(note);
+      });
+      item.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.selectedNoteId = note.id;
+        this.renderNotesList();
+        this.renderNoteDetail(note);
+        this.showContextMenu(note, e.clientX, e.clientY);
       });
       this.notesListContainer.appendChild(item);
     });
@@ -346,10 +361,6 @@ class NovaApp {
               <input type="text" id="inline-title" value="${this.escapeHTML(draft.title)}" placeholder="今天的标题" required autocomplete="off">
             </div>
           </div>
-          <div class="form-group">
-            <label for="inline-content">正文</label>
-            <textarea id="inline-content" rows="13" placeholder="写下此刻。" required>${this.escapeHTML(draft.content)}</textarea>
-          </div>
           <div class="sheet-row">
             <div class="form-group">
               <label for="inline-date">日期</label>
@@ -361,6 +372,10 @@ class NovaApp {
                 ${Object.keys(WEATHER_LABELS).map(key => `<option value="${key}" ${draft.weather === key ? 'selected' : ''}>${WEATHER_LABELS[key]}</option>`).join('')}
               </select>
             </div>
+          </div>
+          <div class="form-group">
+            <label for="inline-content">正文</label>
+            <textarea id="inline-content" rows="13" placeholder="写下此刻。" required>${this.escapeHTML(draft.content)}</textarea>
           </div>
           <div class="note-viewer-footer">
             <button type="button" class="note-detail-btn" id="inline-cancel-btn">取消</button>
@@ -518,7 +533,14 @@ class NovaApp {
     });
     document.addEventListener('click', e => {
       if (this.moreMenu && !this.moreMenu.contains(e.target)) this.moreMenu.classList.remove('open');
+      this.hideContextMenu();
     });
+    document.addEventListener('contextmenu', e => {
+      if (!e.target.closest('.note-item.selected')) {
+        this.hideContextMenu();
+      }
+    });
+    window.addEventListener('resize', () => this.hideContextMenu());
     this.dataExportBtn.addEventListener('click', () => {
       this.moreMenu.classList.remove('open');
       this.exportData();
@@ -528,6 +550,29 @@ class NovaApp {
       this.dataImportFile.click();
     });
     this.dataImportFile.addEventListener('change', e => this.importData(e));
+
+    // 快捷键说明按钮与弹窗控制
+    if (this.shortcutsHelpBtn) {
+      this.shortcutsHelpBtn.addEventListener('click', () => {
+        this.moreMenu.classList.remove('open');
+        this.shortcutsModal.style.display = 'flex';
+      });
+    }
+    if (this.shortcutsModalClose) {
+      this.shortcutsModalClose.addEventListener('click', () => {
+        this.shortcutsModal.style.display = 'none';
+      });
+    }
+    if (this.shortcutsModal) {
+      this.shortcutsModal.addEventListener('click', (e) => {
+        if (e.target === this.shortcutsModal) {
+          this.shortcutsModal.style.display = 'none';
+        }
+      });
+    }
+
+    // 全局快捷键监听
+    window.addEventListener('keydown', (e) => this.handleKeyDown(e));
   }
 
   startListResize(e) {
@@ -707,6 +752,136 @@ class NovaApp {
 
   hideTooltip() {
     this.tooltip.classList.remove('visible');
+  }
+
+  showContextMenu(note, x, y) {
+    this.contextMenu.innerHTML = `
+      <button class="context-menu-item" id="context-menu-btn-edit">
+        <span>✎</span><span>编辑日记</span>
+      </button>
+      <button class="context-menu-item danger" id="context-menu-btn-delete">
+        <span>🗑</span><span>删除日记</span>
+      </button>
+    `;
+    this.contextMenu.classList.add('visible');
+
+    const width = 120;
+    const height = 80;
+    const left = Math.min(window.innerWidth - width - 10, x);
+    const top = Math.min(window.innerHeight - height - 10, y);
+
+    this.contextMenu.style.left = `${left}px`;
+    this.contextMenu.style.top = `${top}px`;
+
+    document.getElementById('context-menu-btn-edit').addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.hideContextMenu();
+      this.renderInlineEditor(note);
+    });
+
+    document.getElementById('context-menu-btn-delete').addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.hideContextMenu();
+      this.deleteDiary(note.id);
+    });
+  }
+
+  hideContextMenu() {
+    if (this.contextMenu) {
+      this.contextMenu.classList.remove('visible');
+    }
+  }
+
+  handleKeyDown(e) {
+    const isTyping = document.activeElement && (
+      document.activeElement.tagName === 'INPUT' || 
+      document.activeElement.tagName === 'TEXTAREA' || 
+      document.activeElement.tagName === 'SELECT'
+    );
+
+    // 1. Ctrl + Alt + N: 新增日记
+    if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'n') {
+      e.preventDefault();
+      this.startInlineNewDiary();
+      return;
+    }
+
+    // 2. Ctrl + S: 保存编辑中的日记
+    if (e.ctrlKey && e.key.toLowerCase() === 's') {
+      const editForm = document.getElementById('inline-edit-form');
+      if (editForm) {
+        e.preventDefault();
+        const saveBtn = editForm.querySelector('button[type="submit"]');
+        if (saveBtn) saveBtn.click();
+        return;
+      }
+    }
+
+    // 3. Esc: 取消编辑 或 关闭弹窗
+    if (e.key === 'Escape') {
+      if (this.shortcutsModal && this.shortcutsModal.style.display === 'flex') {
+        this.shortcutsModal.style.display = 'none';
+        return;
+      }
+      const editForm = document.getElementById('inline-edit-form');
+      if (editForm) {
+        e.preventDefault();
+        const cancelBtn = document.getElementById('inline-cancel-btn');
+        if (cancelBtn) cancelBtn.click();
+        return;
+      }
+    }
+
+    // 如果用户正在输入框内打字，不触发单键快捷键，以免影响正常输入
+    if (isTyping) return;
+
+    // 4. Ctrl + B: 折叠/展开侧边栏
+    if (e.ctrlKey && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      const isCollapsed = this.notesSplitView && this.notesSplitView.classList.contains('list-collapsed');
+      this.setListCollapsed(!isCollapsed);
+      return;
+    }
+
+    // 5. '1' 或 '2': 切换视图
+    if (e.key === '1') {
+      e.preventDefault();
+      this.switchView('galaxy');
+      return;
+    }
+    if (e.key === '2') {
+      e.preventDefault();
+      this.switchView('list');
+      return;
+    }
+
+    // 6. '/': 聚焦搜索框
+    if (e.key === '/') {
+      e.preventDefault();
+      if (this.searchInput) {
+        this.searchInput.focus();
+        this.searchInput.select();
+      }
+      return;
+    }
+
+    // 7. 'f' 或 'F': 自适应星谱视图
+    if (e.key.toLowerCase() === 'f') {
+      if (this.currentView === 'galaxy') {
+        e.preventDefault();
+        this.fitMapToView();
+      }
+      return;
+    }
+
+    // 8. Delete: 删除当前选中日记
+    if (e.key === 'Delete') {
+      if (this.selectedNoteId) {
+        e.preventDefault();
+        this.deleteDiary(this.selectedNoteId);
+      }
+      return;
+    }
   }
 
   handleClick() {
