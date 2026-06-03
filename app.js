@@ -1,11 +1,4 @@
-const MOOD_CONFIG = {
-  happy: { color: '#f2a900', glow: 'rgba(242, 169, 0, 0.28)', pastel: '#fbf4df', label: '喜悦', emoji: '' },
-  peaceful: { color: '#1f9d72', glow: 'rgba(31, 157, 114, 0.28)', pastel: '#eaf4ef', label: '平静', emoji: '' },
-  excited: { color: '#e84f6b', glow: 'rgba(232, 79, 107, 0.28)', pastel: '#faecee', label: '激动', emoji: '' },
-  sad: { color: '#3d7fbd', glow: 'rgba(61, 127, 189, 0.28)', pastel: '#edf3f8', label: '忧郁', emoji: '' },
-  angry: { color: '#df5a45', glow: 'rgba(223, 90, 69, 0.26)', pastel: '#faeeeb', label: '烦躁', emoji: '' },
-  tired: { color: '#8e5cc2', glow: 'rgba(142, 92, 194, 0.26)', pastel: '#f2eef6', label: '疲惫', emoji: '' }
-};
+const STAR_COLORS = ['#6e56cf', '#1f9d72', '#e84f6b', '#3d7fbd', '#f2a900', '#df5a45'];
 
 const WEATHER_LABELS = {
   sunny: '晴',
@@ -22,7 +15,6 @@ const INITIAL_SEEDS = [
     id: 'nova-seed-1',
     date: '2026-06-01',
     weather: 'sunny',
-    mood: 'excited',
     title: 'Nova 日记诞生记',
     content: '今天在电脑上跑通了 Nova 的首个版本。相比之前那套略显 AI 感的界面，我更喜欢现在这种干净明朗的浅色系统设计。\n\n清晰的分段控制器、舒适的阅读区和安静的图谱，都更像一个可以长期使用的本地日记工具。每一天的记录都落在一个克制的位置，方便以后回看。',
     x: 0,
@@ -32,7 +24,6 @@ const INITIAL_SEEDS = [
     id: 'nova-seed-2',
     date: '2026-06-02',
     weather: 'cloudy',
-    mood: 'peaceful',
     title: '安静的一天',
     content: '下午泡了一杯白茶，靠在椅背上看云层缓缓移动。写日记对我来说，是把跳跃、零散的思绪放回一个有秩序的位置。\n\n看着前几天的记录被一条极细的线串联起来，内心有一种别样的充实感。平静的绿色，也是生命中很舒服的底色。',
     x: 130,
@@ -42,7 +33,6 @@ const INITIAL_SEEDS = [
     id: 'nova-seed-3',
     date: '2026-06-03',
     weather: 'rainy',
-    mood: 'sad',
     title: '雨天的随想',
     content: '今天下着细雨，敲击键盘的声音在房间里回荡。双栏结构和摘要预览让浏览更直接。\n\n如果在图谱里看不清细节，可以直接切到列表页快速查阅每一天的心路。下雨天虽然有一点点落寞的浅蓝色，但静静编码也是一种美妙。',
     x: -160,
@@ -59,7 +49,6 @@ class NovaApp {
     this.selectedNoteId = null;
     this.hoveredStar = null;
     this.selectedStar = null;
-    this.backgroundStars = [];
     this.camera = { x: 0, y: 0, zoom: 1, targetX: 0, targetY: 0, targetZoom: 1, isTransitioning: false, transitionProgress: 0 };
     this.drag = { isDragging: false, startX: 0, startY: 0, dragged: false };
     this.mouse = { x: 0, y: 0, canvasX: 0, canvasY: 0 };
@@ -67,7 +56,6 @@ class NovaApp {
     this.initDOMRefs();
     this.initCanvas();
     this.loadData();
-    this.generateBackgroundStars();
     this.bindEvents();
     this.updateStats();
     this.renderNotesList();
@@ -77,22 +65,14 @@ class NovaApp {
   initDOMRefs() {
     this.canvas = document.getElementById('universe-canvas');
     this.ctx = this.canvas.getContext('2d');
-    this.writeSheet = document.getElementById('write-sheet');
-    this.diaryForm = document.getElementById('diary-form');
-    this.diaryIdInput = document.getElementById('diary-id');
-    this.diaryXInput = document.getElementById('diary-x');
-    this.diaryYInput = document.getElementById('diary-y');
-    this.diaryDateInput = document.getElementById('diary-date');
-    this.diaryWeatherSelect = document.getElementById('diary-weather');
-    this.diaryTitleInput = document.getElementById('diary-title');
-    this.diaryContentInput = document.getElementById('diary-content');
-    this.sheetTitle = document.getElementById('sheet-title');
-    this.sheetCancelBtn = document.getElementById('sheet-cancel-btn');
-    this.sheetSaveBtn = document.getElementById('sheet-save-btn');
     this.searchInput = document.getElementById('search-input');
     this.searchClear = document.getElementById('search-clear');
     this.addDiaryBtn = document.getElementById('add-diary-btn');
     this.themeToggleBtn = document.getElementById('theme-toggle');
+    this.fitMapBtn = document.getElementById('fit-map-btn');
+    this.moreMenu = document.getElementById('more-menu');
+    this.moreMenuBtn = document.getElementById('more-menu-btn');
+    this.moreMenuPanel = document.getElementById('more-menu-panel');
     this.toolbarStarsCount = document.getElementById('toolbar-stars-count');
     this.toolbarDaysCount = document.getElementById('toolbar-days-count');
     this.notesListContainer = document.getElementById('notes-list-container');
@@ -104,9 +84,6 @@ class NovaApp {
     this.dataExportBtn = document.getElementById('data-export');
     this.dataImportBtn = document.getElementById('data-import-btn');
     this.dataImportFile = document.getElementById('data-import-file');
-    this.toggleConstellations = document.getElementById('toggle-constellations');
-    this.toggleStarNames = document.getElementById('toggle-star-names');
-    this.toggleNebula = document.getElementById('toggle-nebula');
     this.tooltip = document.createElement('div');
     this.tooltip.className = 'canvas-tooltip';
     document.body.appendChild(this.tooltip);
@@ -166,7 +143,6 @@ class NovaApp {
           id: item.id || `nova-${Date.now()}-${index}`,
           date: item.date || new Date().toISOString().slice(0, 10),
           weather: item.weather || 'sunny',
-          mood: item.mood || 'peaceful',
           title: item.title || '无标题日记',
           content: item.content || '',
           x: Number.isFinite(Number(item.x)) ? Number(item.x) : index * 90,
@@ -200,8 +176,7 @@ class NovaApp {
       if (!query) return true;
       return d.title.toLowerCase().includes(query) ||
         d.content.toLowerCase().includes(query) ||
-        d.date.includes(query) ||
-        (MOOD_CONFIG[d.mood] && MOOD_CONFIG[d.mood].label.includes(query));
+        d.date.includes(query);
     });
     this.renderNotesList();
     this.updateStats();
@@ -234,14 +209,14 @@ class NovaApp {
       this.notesListContainer.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--muted); font-size: 13px;">暂无匹配的日记</div>';
       return;
     }
-    [...this.filteredDiaries].sort((a, b) => new Date(b.date) - new Date(a.date)).forEach(note => {
+    [...this.filteredDiaries].sort((a, b) => new Date(b.date) - new Date(a.date)).forEach((note, index) => {
       const item = document.createElement('div');
       item.className = `note-item ${note.id === this.selectedNoteId ? 'selected' : ''}`;
+      item.dataset.index = String(index + 1).padStart(2, '0');
       const excerpt = note.content.replace(/[\r\n]+/g, ' ').slice(0, 44);
       item.innerHTML = `
         <div class="note-item-header">
           <span class="note-item-title">${this.escapeHTML(note.title || '无标题日记')}</span>
-          <span class="note-item-mood"></span>
         </div>
         <div class="note-item-meta">
           <span>${this.escapeHTML(note.date)}</span>
@@ -281,8 +256,111 @@ class NovaApp {
         </div>
       </div>
     `;
-    document.getElementById('note-btn-edit').addEventListener('click', () => this.openWriteSheet(note));
+    document.getElementById('note-btn-edit').addEventListener('click', () => this.renderInlineEditor(note));
     document.getElementById('note-btn-delete').addEventListener('click', () => this.deleteDiary(note.id));
+  }
+
+  renderInlineEditor(note = null, customCoords = null) {
+    const isNew = !note;
+    const coords = customCoords || this.getNextSpiralCoords();
+    const draft = note || {
+      id: '',
+      date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
+      weather: 'sunny',
+      title: '',
+      content: '',
+      x: coords.x,
+      y: coords.y
+    };
+    this.notesDetailContainer.innerHTML = `
+      <div class="note-viewer inline-editor">
+        <form id="inline-edit-form">
+          <div class="note-viewer-header">
+            <div class="form-group title-first">
+              <label for="inline-title">标题</label>
+              <input type="text" id="inline-title" value="${this.escapeHTML(draft.title)}" placeholder="今天的标题" required autocomplete="off">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="inline-content">正文</label>
+            <textarea id="inline-content" rows="13" placeholder="写下此刻。" required>${this.escapeHTML(draft.content)}</textarea>
+          </div>
+          <div class="sheet-row">
+            <div class="form-group">
+              <label for="inline-date">日期</label>
+              <input type="date" id="inline-date" value="${this.escapeHTML(draft.date)}" required>
+            </div>
+            <div class="form-group">
+              <label for="inline-weather">天气</label>
+              <select id="inline-weather">
+                ${Object.keys(WEATHER_LABELS).map(key => `<option value="${key}" ${draft.weather === key ? 'selected' : ''}>${WEATHER_LABELS[key]}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="note-viewer-footer">
+            <button type="button" class="note-detail-btn" id="inline-cancel-btn">取消</button>
+            <button type="submit" class="note-detail-btn primary-inline">保存</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.getElementById('inline-edit-form').addEventListener('submit', e => {
+      if (isNew) this.saveInlineNew(e, draft.x, draft.y);
+      else this.saveInlineEdit(e, note.id);
+    });
+    document.getElementById('inline-cancel-btn').addEventListener('click', () => {
+      if (isNew) this.resetNoteDetailEmptyState();
+      else this.renderNoteDetail(note);
+    });
+    document.getElementById('inline-title').focus();
+  }
+
+  startInlineNewDiary(customCoords = null) {
+    this.hideTooltip();
+    this.selectedNoteId = null;
+    this.switchView('list');
+    this.renderNotesList();
+    this.renderInlineEditor(null, customCoords);
+  }
+
+  saveInlineNew(e, x, y) {
+    e.preventDefault();
+    const newNote = {
+      id: `nova-${Date.now()}-${Math.round(Math.random() * 1000)}`,
+      date: document.getElementById('inline-date').value,
+      weather: document.getElementById('inline-weather').value,
+      title: document.getElementById('inline-title').value.trim() || '无标题日记',
+      content: document.getElementById('inline-content').value.trim() || '暂无文字记忆。',
+      x,
+      y
+    };
+    this.diaries.push(newNote);
+    this.diaries.sort((a, b) => new Date(a.date) - new Date(b.date));
+    this.saveData();
+    this.selectedNoteId = newNote.id;
+    this.focusCameraOnStar(newNote);
+    this.applyFilters();
+    this.renderNotesList();
+    this.renderNoteDetail(newNote);
+  }
+
+  saveInlineEdit(e, id) {
+    e.preventDefault();
+    const note = this.diaries.find(d => d.id === id);
+    if (!note) return;
+    note.date = document.getElementById('inline-date').value;
+    note.weather = document.getElementById('inline-weather').value;
+    note.title = document.getElementById('inline-title').value.trim() || '无标题日记';
+    note.content = document.getElementById('inline-content').value.trim() || '暂无文字记忆。';
+    this.diaries.sort((a, b) => new Date(a.date) - new Date(b.date));
+    this.saveData();
+    this.applyFilters();
+    const updated = this.diaries.find(d => d.id === id);
+    if (updated) {
+      this.selectedNoteId = updated.id;
+      this.renderNotesList();
+      this.renderNoteDetail(updated);
+    }
   }
 
   resetNoteDetailEmptyState() {
@@ -304,18 +382,23 @@ class NovaApp {
     this.hoveredStar = null;
   }
 
-  generateBackgroundStars() {
-    this.backgroundStars = [];
-    for (let i = 0; i < 250; i++) {
-      this.backgroundStars.push({
-        x: (Math.random() - 0.5) * 4000,
-        y: (Math.random() - 0.5) * 4000,
-        size: Math.random() * 1.3 + 0.5,
-        alpha: Math.random() * 0.18 + 0.08,
-        twinkleSpeed: 0.008 + Math.random() * 0.015,
-        twinklePhase: Math.random() * Math.PI * 2
-      });
-    }
+  fitMapToView() {
+    const points = this.filteredDiaries.length > 0 ? this.filteredDiaries : this.diaries;
+    if (points.length === 0) return;
+    const minX = Math.min(...points.map(p => p.x));
+    const maxX = Math.max(...points.map(p => p.x));
+    const minY = Math.min(...points.map(p => p.y));
+    const maxY = Math.max(...points.map(p => p.y));
+    const mapWidth = Math.max(1, maxX - minX);
+    const mapHeight = Math.max(1, maxY - minY);
+    const padding = 180;
+    const zoomX = (this.canvas.width - padding) / mapWidth;
+    const zoomY = (this.canvas.height - padding) / mapHeight;
+    this.camera.targetX = (minX + maxX) / 2;
+    this.camera.targetY = (minY + maxY) / 2;
+    this.camera.targetZoom = Math.max(0.35, Math.min(2.2, Math.min(zoomX, zoomY)));
+    this.camera.isTransitioning = true;
+    this.camera.transitionProgress = 0;
   }
 
   screenToUniverse(sx, sy) {
@@ -342,10 +425,7 @@ class NovaApp {
     this.canvas.addEventListener('touchend', () => this.onTouchEnd());
     this.canvas.addEventListener('dblclick', e => this.onDoubleClick(e));
     this.segBtns.forEach(btn => btn.addEventListener('click', () => this.switchView(btn.dataset.view)));
-    this.addDiaryBtn.addEventListener('click', () => this.openWriteSheet());
-    this.sheetCancelBtn.addEventListener('click', () => this.closeWriteSheet());
-    this.sheetSaveBtn.addEventListener('click', () => this.diaryForm.requestSubmit());
-    this.diaryForm.addEventListener('submit', e => this.onFormSubmit(e));
+    this.addDiaryBtn.addEventListener('click', () => this.startInlineNewDiary());
     this.searchInput.addEventListener('input', e => {
       this.currentSearchQuery = e.target.value;
       this.applyFilters();
@@ -357,10 +437,24 @@ class NovaApp {
       this.searchInput.focus();
     });
     this.themeToggleBtn.addEventListener('click', () => this.setTheme(this.isDarkTheme() ? 'light' : 'dark'));
+    this.fitMapBtn.addEventListener('click', () => this.fitMapToView());
     this.collapseListBtn.addEventListener('click', () => this.setListCollapsed(true));
     this.restoreListBtn.addEventListener('click', () => this.setListCollapsed(false));
-    this.dataExportBtn.addEventListener('click', () => this.exportData());
-    this.dataImportBtn.addEventListener('click', () => this.dataImportFile.click());
+    this.moreMenuBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      this.moreMenu.classList.toggle('open');
+    });
+    document.addEventListener('click', e => {
+      if (this.moreMenu && !this.moreMenu.contains(e.target)) this.moreMenu.classList.remove('open');
+    });
+    this.dataExportBtn.addEventListener('click', () => {
+      this.moreMenu.classList.remove('open');
+      this.exportData();
+    });
+    this.dataImportBtn.addEventListener('click', () => {
+      this.moreMenu.classList.remove('open');
+      this.dataImportFile.click();
+    });
     this.dataImportFile.addEventListener('change', e => this.importData(e));
   }
 
@@ -458,7 +552,7 @@ class NovaApp {
     if (this.hoveredStar) return;
     const rect = this.canvas.getBoundingClientRect();
     const univ = this.screenToUniverse(e.clientX - rect.left, e.clientY - rect.top);
-    this.openWriteSheet(null, Math.round(univ.x), Math.round(univ.y));
+    this.startInlineNewDiary({ x: Math.round(univ.x), y: Math.round(univ.y) });
   }
 
   detectHoverStar() {
@@ -484,7 +578,7 @@ class NovaApp {
     this.tooltip.innerHTML = `
       <div class="tooltip-date">${this.escapeHTML(star.date)}</div>
       <div class="tooltip-title">${this.escapeHTML(star.title)}</div>
-      <div class="tooltip-mood">${WEATHER_LABELS[star.weather] || '晴'}</div>
+      <div class="tooltip-weather">${WEATHER_LABELS[star.weather] || '晴'}</div>
     `;
     this.tooltip.classList.add('visible');
     this.updateTooltipPosition();
@@ -515,68 +609,6 @@ class NovaApp {
     this.camera.targetZoom = 1.6;
     this.camera.isTransitioning = true;
     this.camera.transitionProgress = 0;
-  }
-
-  openWriteSheet(diary = null, customX = null, customY = null) {
-    this.hideTooltip();
-    if (diary) {
-      this.diaryIdInput.value = diary.id;
-      this.diaryXInput.value = diary.x;
-      this.diaryYInput.value = diary.y;
-      this.diaryDateInput.value = diary.date;
-      this.diaryWeatherSelect.value = diary.weather;
-      this.diaryTitleInput.value = diary.title;
-      this.diaryContentInput.value = diary.content;
-      this.sheetTitle.innerText = '编辑日记';
-    } else {
-      this.diaryForm.reset();
-      this.diaryIdInput.value = '';
-      this.diaryDateInput.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-      const coords = customX !== null && customY !== null ? { x: customX, y: customY } : this.getNextSpiralCoords();
-      this.diaryXInput.value = coords.x;
-      this.diaryYInput.value = coords.y;
-      this.sheetTitle.innerText = '新建日记';
-    }
-    this.writeSheet.classList.add('open');
-    this.diaryTitleInput.focus();
-  }
-
-  closeWriteSheet() {
-    this.writeSheet.classList.remove('open');
-  }
-
-  onFormSubmit(e) {
-    e.preventDefault();
-    const id = this.diaryIdInput.value;
-    const date = this.diaryDateInput.value;
-    const weather = this.diaryWeatherSelect.value;
-    const title = this.diaryTitleInput.value.trim() || '无标题日记';
-    const content = this.diaryContentInput.value.trim() || '暂无文字记忆。';
-    const mood = 'peaceful';
-    const x = parseFloat(this.diaryXInput.value);
-    const y = parseFloat(this.diaryYInput.value);
-    let savedNote = null;
-    if (id) {
-      const index = this.diaries.findIndex(d => d.id === id);
-      if (index !== -1) {
-        this.diaries[index] = { ...this.diaries[index], date, weather, title, content, mood };
-        savedNote = this.diaries[index];
-      }
-    } else {
-      const newNote = { id: `nova-${Date.now()}-${Math.round(Math.random() * 1000)}`, date, weather, mood, title, content, x, y };
-      this.diaries.push(newNote);
-      savedNote = newNote;
-      this.focusCameraOnStar(newNote);
-    }
-    this.diaries.sort((a, b) => new Date(a.date) - new Date(b.date));
-    this.saveData();
-    this.applyFilters();
-    this.closeWriteSheet();
-    if (savedNote) {
-      this.selectedNoteId = savedNote.id;
-      this.renderNotesList();
-      this.switchView('list');
-    }
   }
 
   exportData() {
@@ -629,29 +661,17 @@ class NovaApp {
     if (this.currentView === 'galaxy') {
       const darkTheme = this.isDarkTheme();
       const canvasBg = darkTheme ? '#1a1a1d' : '#fbfbfb';
-      const dustColor = darkTheme ? 'rgba(155, 155, 164,' : 'rgba(113, 113, 122,';
-      const lineColor = darkTheme ? 'rgba(155, 155, 164, 0.12)' : 'rgba(113, 113, 122, 0.12)';
+      const lineColor = darkTheme ? 'rgba(155, 155, 164, 0.22)' : 'rgba(113, 113, 122, 0.18)';
+      const pointStrokeColor = darkTheme ? '#1a1a1d' : '#fbfbfb';
       const labelColor = darkTheme ? 'rgba(155, 155, 164, 0.68)' : 'rgba(113, 113, 122, 0.68)';
       const labelActiveColor = darkTheme ? '#e3e3e6' : '#18181b';
       this.ctx.fillStyle = canvasBg;
       this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       const cx = this.canvas.width / 2;
       const cy = this.canvas.height / 2;
-      const time = Date.now();
-      for (const bStar of this.backgroundStars) {
-        const bx = bStar.x - this.camera.x * 0.08 + cx;
-        const by = bStar.y - this.camera.y * 0.08 + cy;
-        if (bx >= 0 && bx <= this.canvas.width && by >= 0 && by <= this.canvas.height) {
-          const alpha = bStar.alpha + Math.sin(time * bStar.twinkleSpeed + bStar.twinklePhase) * 0.08;
-          this.ctx.fillStyle = `${dustColor} ${Math.max(0.025, Math.min(darkTheme ? 0.18 : 0.16, alpha))})`;
-          this.ctx.beginPath();
-          this.ctx.arc(bx, by, bStar.size, 0, Math.PI * 2);
-          this.ctx.fill();
-        }
-      }
-      if (this.toggleConstellations.checked && this.filteredDiaries.length > 1) {
+      if (this.filteredDiaries.length > 1) {
         this.ctx.strokeStyle = lineColor;
-        this.ctx.lineWidth = 1.2 * Math.sqrt(this.camera.zoom);
+        this.ctx.lineWidth = 1.4 * Math.sqrt(this.camera.zoom);
         this.ctx.beginPath();
         this.filteredDiaries.forEach((star, index) => {
           const pos = this.universeToScreen(star.x, star.y);
@@ -663,26 +683,35 @@ class NovaApp {
       for (const star of this.filteredDiaries) {
         const pos = this.universeToScreen(star.x, star.y);
         if (pos.x < -100 || pos.x > this.canvas.width + 100 || pos.y < -100 || pos.y > this.canvas.height + 100) continue;
-        const config = MOOD_CONFIG[star.mood] || MOOD_CONFIG.peaceful;
+        const color = this.getStarColor(star);
         const isHovered = this.hoveredStar === star;
+        const isSelected = this.selectedNoteId === star.id;
         const radius = (7 + Math.min(6, star.content.length / 80)) * Math.sqrt(this.camera.zoom);
-        this.ctx.fillStyle = config.color;
+        this.ctx.fillStyle = color;
         this.ctx.beginPath();
         this.ctx.arc(pos.x, pos.y, (isHovered ? radius * 1.25 : radius) * 0.75, 0, Math.PI * 2);
         this.ctx.fill();
-        if (this.toggleStarNames.checked) {
-          const isHighlight = isHovered || this.selectedNoteId === star.id;
-          this.ctx.fillStyle = isHighlight ? labelActiveColor : labelColor;
-          this.ctx.font = `${isHighlight ? '600' : '400'} ${Math.max(9.5, 11 * Math.sqrt(this.camera.zoom))}px "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-          this.ctx.textAlign = 'center';
-          this.ctx.textBaseline = 'top';
-          const textOffset = Math.max(11, radius * 1.5 + 3);
-          this.ctx.fillText(star.date.substring(5), pos.x, pos.y + textOffset);
-          if (isHovered) {
-            this.ctx.fillStyle = config.color;
-            this.ctx.font = `600 ${Math.max(10.5, 12 * Math.sqrt(this.camera.zoom))}px "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-            this.ctx.fillText(star.title, pos.x, pos.y - textOffset - 6);
-          }
+        this.ctx.strokeStyle = pointStrokeColor;
+        this.ctx.lineWidth = Math.max(1.2, 1.8 * Math.sqrt(this.camera.zoom));
+        this.ctx.stroke();
+        if (isSelected) {
+          this.ctx.strokeStyle = darkTheme ? 'rgba(227, 227, 230, 0.62)' : 'rgba(24, 24, 27, 0.42)';
+          this.ctx.lineWidth = Math.max(1.2, 1.5 * Math.sqrt(this.camera.zoom));
+          this.ctx.beginPath();
+          this.ctx.arc(pos.x, pos.y, radius * 1.08, 0, Math.PI * 2);
+          this.ctx.stroke();
+        }
+        const isHighlight = isHovered || this.selectedNoteId === star.id;
+        this.ctx.fillStyle = isHighlight ? labelActiveColor : labelColor;
+        this.ctx.font = `${isHighlight ? '600' : '400'} ${Math.max(9.5, 11 * Math.sqrt(this.camera.zoom))}px "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+        this.ctx.textAlign = 'center';
+        this.ctx.textBaseline = 'top';
+        const textOffset = Math.max(11, radius * 1.5 + 3);
+        this.ctx.fillText(star.date.substring(5), pos.x, pos.y + textOffset);
+        if (isHovered) {
+          this.ctx.fillStyle = color;
+          this.ctx.font = `600 ${Math.max(10.5, 12 * Math.sqrt(this.camera.zoom))}px "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+          this.ctx.fillText(star.title, pos.x, pos.y - textOffset - 6);
         }
       }
     }
@@ -691,6 +720,11 @@ class NovaApp {
 
   escapeHTML(value) {
     return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
+  }
+
+  getStarColor(star) {
+    const seed = String(star.id || star.date || '').split('').reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    return STAR_COLORS[seed % STAR_COLORS.length];
   }
 }
 

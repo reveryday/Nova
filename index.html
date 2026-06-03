@@ -8,13 +8,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>N</text></svg>">
+  <link rel="icon" type="image/png" href="assets/nova-logo.png">
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark">N</span>
+        <img class="brand-mark" src="assets/nova-logo.png" alt="Nova logo">
         <div>
           <div class="brand-name">Nova</div>
           <div class="brand-subtitle"><span id="toolbar-stars-count">0</span> 篇记录 · <span id="toolbar-days-count">1</span> 天</div>
@@ -22,8 +22,8 @@
       </div>
 
       <div class="view-switch">
-        <button class="seg-btn active" data-view="galaxy">图谱</button>
-        <button class="seg-btn" data-view="list">阅读</button>
+        <button class="seg-btn active" data-view="galaxy">星谱</button>
+        <button class="seg-btn" data-view="list">日记</button>
       </div>
 
       <div class="toolbar-actions">
@@ -32,8 +32,13 @@
           <input type="text" id="search-input" placeholder="搜索" autocomplete="off">
           <span class="search-clear" id="search-clear">&times;</span>
         </div>
-        <button class="text-btn" id="data-export" title="导出数据">导出</button>
-        <button class="text-btn" id="data-import-btn" title="导入数据">导入</button>
+        <div class="more-menu" id="more-menu">
+          <button class="icon-text-btn" id="more-menu-btn" title="更多" aria-label="更多">⋯</button>
+          <div class="more-menu-panel" id="more-menu-panel" role="menu">
+            <button class="menu-item" id="data-export" type="button" role="menuitem"><span>⇧</span><strong>导出数据</strong></button>
+            <button class="menu-item" id="data-import-btn" type="button" role="menuitem"><span>⇩</span><strong>导入数据</strong></button>
+          </div>
+        </div>
         <input type="file" id="data-import-file" hidden accept=".json">
         <button class="icon-text-btn" id="theme-toggle" title="切换夜间模式" aria-label="切换夜间模式">☾</button>
         <button class="primary-btn" id="add-diary-btn" title="新增日记">写日记</button>
@@ -44,10 +49,8 @@
       <div class="view-viewport">
         <section class="view-pane active" id="pane-galaxy">
           <div class="canvas-wrapper">
-            <div class="light-nebula nebula-1"></div>
-            <div class="light-nebula nebula-2"></div>
             <canvas id="universe-canvas"></canvas>
-            <div class="canvas-tip">拖拽浏览 · 滚轮缩放 · 双击空白处新建</div>
+            <button class="map-fit-btn" id="fit-map-btn" title="适配视图" aria-label="适配视图">⌖</button>
           </div>
         </section>
 
@@ -71,61 +74,6 @@
         </section>
       </div>
     </main>
-  </div>
-
-  <div id="write-sheet" class="sheet-backdrop">
-    <div class="write-panel">
-      <div class="sheet-header">
-        <h2 id="sheet-title">新建日记</h2>
-        <div class="sheet-controls">
-          <button id="sheet-cancel-btn" class="ghost-btn">取消</button>
-          <button id="sheet-save-btn" class="primary-btn">保存</button>
-        </div>
-      </div>
-
-      <form id="diary-form">
-        <input type="hidden" id="diary-id">
-        <input type="hidden" id="diary-x">
-        <input type="hidden" id="diary-y">
-
-        <div class="sheet-row">
-          <div class="form-group">
-            <label for="diary-date">日期</label>
-            <input type="date" id="diary-date" required>
-          </div>
-          <div class="form-group">
-            <label for="diary-weather">天气</label>
-            <select id="diary-weather">
-              <option value="sunny">晴</option>
-              <option value="cloudy">多云</option>
-              <option value="rainy">雨</option>
-              <option value="snowy">雪</option>
-              <option value="windy">风</option>
-              <option value="thunder">雷雨</option>
-              <option value="foggy">雾</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="diary-title">标题</label>
-          <input type="text" id="diary-title" placeholder="今天的标题" required autocomplete="off">
-        </div>
-
-        <div class="form-group">
-          <label for="diary-content">正文</label>
-          <textarea id="diary-content" rows="11" placeholder="写下此刻。" required></textarea>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <div id="settings-popover" class="popover-backdrop">
-    <input type="checkbox" id="toggle-constellations" checked hidden>
-    <input type="checkbox" id="toggle-star-names" checked hidden>
-    <input type="checkbox" id="toggle-nebula" checked hidden>
-    <button id="settings-popover-close" hidden></button>
-    <button id="data-clear" hidden></button>
   </div>
 
   <script type="module" src="app.js"></script>
