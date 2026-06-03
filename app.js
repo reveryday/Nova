@@ -1,4 +1,12 @@
-const STAR_COLORS = ['#6e56cf', '#1f9d72', '#e84f6b', '#3d7fbd', '#f2a900', '#df5a45'];
+const WEATHER_COLORS = {
+  sunny: '#f2a900',
+  cloudy: '#7d8da8',
+  rainy: '#3d7fbd',
+  snowy: '#7cc7d9',
+  windy: '#1f9d72',
+  thunder: '#8e5cc2',
+  foggy: '#9b9ba4'
+};
 
 const WEATHER_LABELS = {
   sunny: '晴',
@@ -43,12 +51,14 @@ const INITIAL_SEEDS = [
 class NovaApp {
   constructor() {
     this.diaries = [];
+    this.links = [];
     this.filteredDiaries = [];
     this.currentView = 'galaxy';
     this.currentSearchQuery = '';
     this.selectedNoteId = null;
     this.hoveredStar = null;
     this.selectedStar = null;
+    this.pendingLinkFromId = null;
     this.camera = { x: 0, y: 0, zoom: 1, targetX: 0, targetY: 0, targetZoom: 1, isTransitioning: false, transitionProgress: 0 };
     this.drag = { isDragging: false, startX: 0, startY: 0, dragged: false };
     this.mouse = { x: 0, y: 0, canvasX: 0, canvasY: 0 };
@@ -154,7 +164,10 @@ class NovaApp {
     const raw = localStorage.getItem('nova_diaries') || localStorage.getItem('astro_diaries');
     if (raw) {
       try {
-        this.diaries = JSON.parse(raw).map((item, index) => ({
+        const parsed = JSON.parse(raw);
+        const notes = Array.isArray(parsed) ? parsed : parsed.diaries;
+        this.links = Array.isArray(parsed.links) ? parsed.links : [];
+        this.diaries = notes.map((item, index) => ({
           id: item.id || `nova-${Date.now()}-${index}`,
           date: item.date || new Date().toISOString().slice(0, 10),
           weather: item.weather || 'sunny',
@@ -168,13 +181,49 @@ class NovaApp {
       }
     } else {
       this.diaries = [...INITIAL_SEEDS];
+      this.links = [];
     }
+    this.normalizeLinks();
     this.saveData();
     this.applyFilters();
   }
 
   saveData() {
-    localStorage.setItem('nova_diaries', JSON.stringify(this.diaries));
+    localStorage.setItem('nova_diaries', JSON.stringify({ diaries: this.diaries, links: this.links }));
+  }
+
+  normalizeLinks() {
+    const ids = new Set(this.diaries.map(d => d.id));
+    const seen = new Set();
+    this.links = this.links
+      .filter(link => link && ids.has(link.from) && ids.has(link.to) && link.from !== link.to)
+      .map(link => this.normalizeLink(link.from, link.to))
+      .filter(link => !this.isDefaultLink(link.from, link.to))
+      .filter(link => {
+        const key = `${link.from}::${link.to}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+  }
+
+  normalizeLink(from, to) {
+    return String(from) < String(to) ? { from, to } : { from: to, to: from };
+  }
+
+  hasLink(from, to) {
+    const link = this.normalizeLink(from, to);
+    return this.links.some(item => item.from === link.from && item.to === link.to);
+  }
+
+  getDefaultLinks() {
+    const sorted = [...this.diaries].sort((a, b) => new Date(a.date) - new Date(b.date));
+    return sorted.slice(1).map((star, index) => this.normalizeLink(sorted[index].id, star.id));
+  }
+
+  isDefaultLink(from, to) {
+    const target = this.normalizeLink(from, to);
+    return this.getDefaultLinks().some(link => link.from === target.from && link.to === target.to);
   }
 
   getNextSpiralCoords() {
@@ -392,10 +441,14 @@ class NovaApp {
   deleteDiary(id) {
     if (!confirm('确定要删除这篇日记吗？此操作不可撤回。')) return;
     this.diaries = this.diaries.filter(d => d.id !== id);
+    this.links = this.links.filter(link => link.from !== id && link.to !== id);
+    if (this.pendingLinkFromId === id) this.pendingLinkFromId = null;
     this.saveData();
     this.applyFilters();
     this.resetNoteDetailEmptyState();
     this.hoveredStar = null;
+    this.selectedStar = null;
+    this.hideTooltip();
   }
 
   fitMapToView() {
@@ -612,13 +665,30 @@ class NovaApp {
 
   showTooltip(star) {
     const preview = star.content.replace(/[\r\n]+/g, ' ').trim();
+    const isLinking = this.pendingLinkFromId === star.id;
+    const linkedCount = this.links.filter(link => link.from === star.id || link.to === star.id).length;
     this.tooltip.innerHTML = `
       <div class="tooltip-date">${this.escapeHTML(star.date)}</div>
       <div class="tooltip-title">${this.escapeHTML(star.title)}</div>
       <div class="tooltip-weather">${WEATHER_LABELS[star.weather] || '晴'}</div>
       <div class="tooltip-content">${this.escapeHTML(preview)}</div>
+      <div class="tooltip-actions">
+        <button class="tooltip-btn primary" id="tooltip-link-btn">${isLinking ? '取消连接' : '连接'}</button>
+        ${linkedCount > 0 ? '<button class="tooltip-btn" id="tooltip-unlink-btn">删除连接</button>' : ''}
+      </div>
     `;
     this.tooltip.classList.add('visible');
+    document.getElementById('tooltip-link-btn').addEventListener('click', e => {
+      e.stopPropagation();
+      this.toggleLinkMode(star.id);
+    });
+    const unlinkBtn = document.getElementById('tooltip-unlink-btn');
+    if (unlinkBtn) {
+      unlinkBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        this.removeLinksForStar(star.id);
+      });
+    }
     this.updateTooltipPosition();
   }
 
@@ -645,11 +715,34 @@ class NovaApp {
       this.hideTooltip();
       return;
     }
+    if (this.pendingLinkFromId && this.hoveredStar.id !== this.pendingLinkFromId) {
+      this.createManualLink(this.pendingLinkFromId, this.hoveredStar.id);
+      this.pendingLinkFromId = null;
+    }
     this.selectedStar = this.hoveredStar;
     this.focusCameraOnStar(this.selectedStar);
     this.selectedNoteId = this.selectedStar.id;
     this.renderNotesList();
     this.showTooltip(this.selectedStar);
+  }
+
+  toggleLinkMode(starId) {
+    this.pendingLinkFromId = this.pendingLinkFromId === starId ? null : starId;
+    const star = this.diaries.find(d => d.id === starId);
+    if (star) this.showTooltip(star);
+  }
+
+  createManualLink(from, to) {
+    if (from === to || this.hasLink(from, to) || this.isDefaultLink(from, to)) return;
+    this.links.push(this.normalizeLink(from, to));
+    this.saveData();
+  }
+
+  removeLinksForStar(starId) {
+    this.links = this.links.filter(link => link.from !== starId && link.to !== starId);
+    this.saveData();
+    const star = this.diaries.find(d => d.id === starId);
+    if (star) this.showTooltip(star);
   }
 
   focusCameraOnStar(star) {
@@ -661,7 +754,7 @@ class NovaApp {
   }
 
   exportData() {
-    const dataStr = `data:text/json;charset=utf-8,${encodeURIComponent(JSON.stringify(this.diaries, null, 2))}`;
+    const dataStr = `data:text/json;charset=utf-8,${encodeURIComponent(JSON.stringify({ diaries: this.diaries, links: this.links }, null, 2))}`;
     const link = document.createElement('a');
     link.href = dataStr;
     link.download = `Nova-Backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -675,8 +768,10 @@ class NovaApp {
     reader.onload = event => {
       try {
         const imported = JSON.parse(event.target.result);
-        if (!Array.isArray(imported)) throw new Error('Invalid data');
-        this.diaries = imported;
+        const notes = Array.isArray(imported) ? imported : imported.diaries;
+        if (!Array.isArray(notes)) throw new Error('Invalid data');
+        this.diaries = notes;
+        this.links = Array.isArray(imported.links) ? imported.links : [];
         this.saveData();
         this.loadData();
         this.selectedNoteId = null;
@@ -712,25 +807,57 @@ class NovaApp {
     }
     if (this.currentView === 'galaxy') {
       const darkTheme = this.isDarkTheme();
-      const canvasBg = darkTheme ? '#1a1a1d' : '#fbfbfb';
-      const lineColor = darkTheme ? 'rgba(155, 155, 164, 0.22)' : 'rgba(113, 113, 122, 0.18)';
-      const pointStrokeColor = darkTheme ? '#1a1a1d' : '#fbfbfb';
+      const canvasBg = darkTheme ? '#0f1115' : '#fbfbfb';
+      const defaultLineColor = darkTheme ? 'rgba(155, 155, 164, 0.20)' : 'rgba(113, 113, 122, 0.16)';
+      const manualLineColor = darkTheme ? 'rgba(139, 123, 245, 0.50)' : 'rgba(110, 86, 207, 0.38)';
+      const pointStrokeColor = darkTheme ? '#0f1115' : '#fbfbfb';
       const labelColor = darkTheme ? 'rgba(155, 155, 164, 0.68)' : 'rgba(113, 113, 122, 0.68)';
       const labelActiveColor = darkTheme ? '#e3e3e6' : '#18181b';
       this.ctx.fillStyle = canvasBg;
       this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       const cx = this.canvas.width / 2;
       const cy = this.canvas.height / 2;
-      if (this.filteredDiaries.length > 1) {
-        this.ctx.strokeStyle = lineColor;
-        this.ctx.lineWidth = 1.4 * Math.sqrt(this.camera.zoom);
-        this.ctx.beginPath();
-        this.filteredDiaries.forEach((star, index) => {
-          const pos = this.universeToScreen(star.x, star.y);
-          if (index === 0) this.ctx.moveTo(pos.x, pos.y);
-          else this.ctx.lineTo(pos.x, pos.y);
+      const visibleIds = new Set(this.filteredDiaries.map(star => star.id));
+      const drawLink = link => {
+          if (!visibleIds.has(link.from) || !visibleIds.has(link.to)) return;
+          const from = this.diaries.find(star => star.id === link.from);
+          const to = this.diaries.find(star => star.id === link.to);
+          if (!from || !to) return;
+          const fromPos = this.universeToScreen(from.x, from.y);
+          const toPos = this.universeToScreen(to.x, to.y);
+          this.ctx.beginPath();
+          this.ctx.moveTo(fromPos.x, fromPos.y);
+          this.ctx.lineTo(toPos.x, toPos.y);
+          this.ctx.stroke();
+      };
+      const defaultLinks = this.getDefaultLinks();
+      if (defaultLinks.length > 0) {
+        this.ctx.strokeStyle = defaultLineColor;
+        this.ctx.lineWidth = 1.2 * Math.sqrt(this.camera.zoom);
+        defaultLinks.forEach(drawLink);
+      }
+      if (this.links.length > 0) {
+        this.ctx.strokeStyle = manualLineColor;
+        this.ctx.lineWidth = 1.6 * Math.sqrt(this.camera.zoom);
+        this.links.forEach(link => {
+          if (this.isDefaultLink(link.from, link.to)) return;
+          drawLink(link);
         });
-        this.ctx.stroke();
+      }
+      if (this.pendingLinkFromId) {
+        const from = this.diaries.find(star => star.id === this.pendingLinkFromId);
+        if (from && this.hoveredStar && this.hoveredStar.id !== from.id) {
+          const fromPos = this.universeToScreen(from.x, from.y);
+          const toPos = this.universeToScreen(this.hoveredStar.x, this.hoveredStar.y);
+          this.ctx.strokeStyle = darkTheme ? 'rgba(139, 123, 245, 0.55)' : 'rgba(110, 86, 207, 0.45)';
+          this.ctx.lineWidth = 1.2 * Math.sqrt(this.camera.zoom);
+          this.ctx.setLineDash([6, 6]);
+          this.ctx.beginPath();
+          this.ctx.moveTo(fromPos.x, fromPos.y);
+          this.ctx.lineTo(toPos.x, toPos.y);
+          this.ctx.stroke();
+          this.ctx.setLineDash([]);
+        }
       }
       for (const star of this.filteredDiaries) {
         const pos = this.universeToScreen(star.x, star.y);
@@ -739,6 +866,23 @@ class NovaApp {
         const isHovered = this.hoveredStar === star;
         const isSelected = this.selectedNoteId === star.id;
         const radius = (7 + Math.min(6, star.content.length / 80)) * Math.sqrt(this.camera.zoom);
+        if (isHovered) {
+          this.ctx.strokeStyle = darkTheme ? 'rgba(53, 167, 255, 0.42)' : 'rgba(110, 86, 207, 0.32)';
+          this.ctx.lineWidth = Math.max(1, 1.1 * Math.sqrt(this.camera.zoom));
+          this.ctx.beginPath();
+          this.ctx.arc(pos.x, pos.y, radius * 1.25, 0, Math.PI * 2);
+          this.ctx.stroke();
+          this.ctx.beginPath();
+          this.ctx.moveTo(pos.x - radius * 1.75, pos.y);
+          this.ctx.lineTo(pos.x - radius * 1.25, pos.y);
+          this.ctx.moveTo(pos.x + radius * 1.25, pos.y);
+          this.ctx.lineTo(pos.x + radius * 1.75, pos.y);
+          this.ctx.moveTo(pos.x, pos.y - radius * 1.75);
+          this.ctx.lineTo(pos.x, pos.y - radius * 1.25);
+          this.ctx.moveTo(pos.x, pos.y + radius * 1.25);
+          this.ctx.lineTo(pos.x, pos.y + radius * 1.75);
+          this.ctx.stroke();
+        }
         this.ctx.fillStyle = color;
         this.ctx.beginPath();
         this.ctx.arc(pos.x, pos.y, (isHovered ? radius * 1.25 : radius) * 0.75, 0, Math.PI * 2);
@@ -775,9 +919,9 @@ class NovaApp {
   }
 
   getStarColor(star) {
-    const seed = String(star.id || star.date || '').split('').reduce((sum, char) => sum + char.charCodeAt(0), 0);
-    return STAR_COLORS[seed % STAR_COLORS.length];
+    return WEATHER_COLORS[star.weather] || WEATHER_COLORS.sunny;
   }
+
 }
 
 document.addEventListener('DOMContentLoaded', () => {

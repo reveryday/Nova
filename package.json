@@ -2,13 +2,19 @@
   "name": "nova",
   "private": true,
   "version": "1.0.0",
+  "description": "A minimal local diary app with a star-map view.",
+  "author": "Nova",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "dist": "tauri build"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.11.2",
     "vite": "^5.0.0"
   }
 }
