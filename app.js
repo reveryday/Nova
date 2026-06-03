@@ -78,6 +78,7 @@ class NovaApp {
     this.notesListContainer = document.getElementById('notes-list-container');
     this.notesDetailContainer = document.getElementById('notes-detail-container');
     this.notesSplitView = document.querySelector('.notes-split-view');
+    this.notesResizer = document.getElementById('notes-resizer');
     this.collapseListBtn = document.getElementById('collapse-list-btn');
     this.restoreListBtn = document.getElementById('restore-list-btn');
     this.segBtns = document.querySelectorAll('.seg-btn');
@@ -88,6 +89,7 @@ class NovaApp {
     this.tooltip.className = 'canvas-tooltip';
     document.body.appendChild(this.tooltip);
     this.applySavedTheme();
+    this.applySavedListWidth();
     this.applySavedListState();
   }
 
@@ -95,7 +97,7 @@ class NovaApp {
     this.resizeCanvas();
     window.addEventListener('resize', () => {
       this.resizeCanvas();
-      if (this.hoveredStar) this.updateTooltipPosition();
+      if (this.selectedStar) this.updateTooltipPosition();
     });
   }
 
@@ -121,6 +123,19 @@ class NovaApp {
   applySavedListState() {
     const collapsed = localStorage.getItem('nova_list_collapsed') === 'true';
     this.setListCollapsed(collapsed);
+  }
+
+  applySavedListWidth() {
+    const saved = Number(localStorage.getItem('nova_list_width'));
+    if (Number.isFinite(saved)) this.setListWidth(saved);
+  }
+
+  setListWidth(width) {
+    if (!this.notesSplitView) return;
+    const maxWidth = Math.max(260, Math.min(window.innerWidth * 0.5, window.innerWidth - 420));
+    const nextWidth = Math.round(Math.max(220, Math.min(maxWidth, width)));
+    this.notesSplitView.style.setProperty('--notes-list-width', `${nextWidth}px`);
+    localStorage.setItem('nova_list_width', String(nextWidth));
   }
 
   setListCollapsed(collapsed) {
@@ -184,6 +199,7 @@ class NovaApp {
 
   switchView(viewName) {
     this.currentView = viewName;
+    if (viewName !== 'galaxy') this.hideTooltip();
     this.segBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.view === viewName));
     document.querySelectorAll('.view-pane').forEach(pane => {
       pane.classList.toggle('active', pane.id === `pane-${viewName}`);
@@ -419,6 +435,8 @@ class NovaApp {
     this.canvas.addEventListener('mousedown', e => this.onMouseDown(e));
     window.addEventListener('mousemove', e => this.onMouseMove(e));
     window.addEventListener('mouseup', () => this.onMouseUp());
+    window.addEventListener('mousemove', e => this.onListResizeMove(e));
+    window.addEventListener('mouseup', () => this.endListResize());
     this.canvas.addEventListener('wheel', e => this.onWheel(e), { passive: false });
     this.canvas.addEventListener('touchstart', e => this.onTouchStart(e), { passive: false });
     this.canvas.addEventListener('touchmove', e => this.onTouchMove(e), { passive: false });
@@ -440,6 +458,7 @@ class NovaApp {
     this.fitMapBtn.addEventListener('click', () => this.fitMapToView());
     this.collapseListBtn.addEventListener('click', () => this.setListCollapsed(true));
     this.restoreListBtn.addEventListener('click', () => this.setListCollapsed(false));
+    this.notesResizer.addEventListener('mousedown', e => this.startListResize(e));
     this.moreMenuBtn.addEventListener('click', e => {
       e.stopPropagation();
       this.moreMenu.classList.toggle('open');
@@ -456,6 +475,27 @@ class NovaApp {
       this.dataImportFile.click();
     });
     this.dataImportFile.addEventListener('change', e => this.importData(e));
+  }
+
+  startListResize(e) {
+    e.preventDefault();
+    this.listResize = {
+      active: true,
+      startX: e.clientX,
+      startWidth: this.notesListContainer.parentElement.getBoundingClientRect().width
+    };
+    this.notesSplitView.classList.add('is-resizing');
+  }
+
+  onListResizeMove(e) {
+    if (!this.listResize || !this.listResize.active) return;
+    this.setListWidth(this.listResize.startWidth + e.clientX - this.listResize.startX);
+  }
+
+  endListResize() {
+    if (!this.listResize || !this.listResize.active) return;
+    this.listResize.active = false;
+    this.notesSplitView.classList.remove('is-resizing');
   }
 
   onMouseDown(e) {
@@ -567,27 +607,32 @@ class NovaApp {
     }
     if (closest !== this.hoveredStar) {
       this.hoveredStar = closest;
-      if (this.hoveredStar) this.showTooltip(this.hoveredStar);
-      else this.hideTooltip();
-    } else if (this.hoveredStar) {
-      this.updateTooltipPosition();
     }
   }
 
   showTooltip(star) {
+    const preview = star.content.replace(/[\r\n]+/g, ' ').trim();
     this.tooltip.innerHTML = `
       <div class="tooltip-date">${this.escapeHTML(star.date)}</div>
       <div class="tooltip-title">${this.escapeHTML(star.title)}</div>
       <div class="tooltip-weather">${WEATHER_LABELS[star.weather] || '晴'}</div>
+      <div class="tooltip-content">${this.escapeHTML(preview)}</div>
     `;
     this.tooltip.classList.add('visible');
     this.updateTooltipPosition();
   }
 
   updateTooltipPosition() {
-    const screenPos = this.universeToScreen(this.hoveredStar.x, this.hoveredStar.y);
-    this.tooltip.style.left = `${screenPos.x}px`;
-    this.tooltip.style.top = `${screenPos.y - 10}px`;
+    const star = this.selectedStar || this.hoveredStar;
+    if (!star) return;
+    const screenPos = this.universeToScreen(star.x, star.y);
+    const margin = 14;
+    const width = Math.min(320, window.innerWidth - margin * 2);
+    const left = Math.max(margin, Math.min(window.innerWidth - width - margin, screenPos.x - width / 2));
+    const top = Math.max(margin, Math.min(window.innerHeight - margin - 180, screenPos.y + 18));
+    this.tooltip.style.width = `${width}px`;
+    this.tooltip.style.left = `${left}px`;
+    this.tooltip.style.top = `${top}px`;
   }
 
   hideTooltip() {
@@ -595,12 +640,16 @@ class NovaApp {
   }
 
   handleClick() {
-    if (!this.hoveredStar) return;
+    if (!this.hoveredStar) {
+      this.selectedStar = null;
+      this.hideTooltip();
+      return;
+    }
     this.selectedStar = this.hoveredStar;
     this.focusCameraOnStar(this.selectedStar);
     this.selectedNoteId = this.selectedStar.id;
     this.renderNotesList();
-    setTimeout(() => this.switchView('list'), 250);
+    this.showTooltip(this.selectedStar);
   }
 
   focusCameraOnStar(star) {
@@ -658,6 +707,9 @@ class NovaApp {
 
   animate() {
     this.updateCamera();
+    if (this.currentView === 'galaxy' && this.selectedStar && this.tooltip.classList.contains('visible')) {
+      this.updateTooltipPosition();
+    }
     if (this.currentView === 'galaxy') {
       const darkTheme = this.isDarkTheme();
       const canvasBg = darkTheme ? '#1a1a1d' : '#fbfbfb';

@@ -372,15 +372,20 @@ canvas#universe-canvas {
 }
 
 .notes-split-view {
+  --notes-list-width: clamp(220px, 24vw, 360px);
   width: 100%;
   height: 100%;
   display: grid;
-  grid-template-columns: minmax(220px, 24vw) 1fr;
+  grid-template-columns: var(--notes-list-width) 0 1fr;
   background: var(--paper);
 }
 
 .notes-split-view.list-collapsed {
   grid-template-columns: 1fr;
+}
+
+.notes-split-view.is-resizing {
+  user-select: none;
 }
 
 .notes-list-pane {
@@ -391,6 +396,32 @@ canvas#universe-canvas {
 }
 
 .notes-split-view.list-collapsed .notes-list-pane {
+  display: none;
+}
+
+.notes-resizer {
+  position: relative;
+  width: 9px;
+  margin-left: -5px;
+  cursor: col-resize;
+  background: transparent;
+  z-index: 3;
+}
+
+.notes-resizer::before {
+  position: absolute;
+  inset: 0 auto 0 4px;
+  width: 1px;
+  background: var(--line);
+  content: "";
+}
+
+.notes-resizer:hover::before,
+.notes-split-view.is-resizing .notes-resizer::before {
+  background: var(--accent);
+}
+
+.notes-split-view.list-collapsed .notes-resizer {
   display: none;
 }
 
@@ -697,9 +728,9 @@ canvas#universe-canvas {
   z-index: 9999;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  max-width: 240px;
-  padding: 10px 12px;
+  gap: 6px;
+  max-width: 320px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: color-mix(in srgb, var(--panel) 94%, transparent);
@@ -709,7 +740,7 @@ canvas#universe-canvas {
   -webkit-backdrop-filter: blur(16px);
   pointer-events: none;
   opacity: 0;
-  transform: translate(-50%, -100%) translateY(-10px);
+  transform: translateY(6px);
 }
 
 .canvas-tooltip.visible {
@@ -729,6 +760,18 @@ canvas#universe-canvas {
 .tooltip-weather {
   color: var(--subtext);
   font-size: 12px;
+}
+
+.tooltip-content {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 3px;
+  color: var(--subtext);
+  font-family: var(--font-reading);
+  font-size: 12px;
+  line-height: 1.62;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
 }
 
 @media (max-width: 900px) {
@@ -760,6 +803,10 @@ canvas#universe-canvas {
     max-height: 34vh;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+
+  .notes-resizer {
+    display: none;
   }
 
   .note-viewer {
