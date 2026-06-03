@@ -97,6 +97,9 @@ class NovaApp {
     this.toolbarDaysCount = document.getElementById('toolbar-days-count');
     this.notesListContainer = document.getElementById('notes-list-container');
     this.notesDetailContainer = document.getElementById('notes-detail-container');
+    this.notesSplitView = document.querySelector('.notes-split-view');
+    this.collapseListBtn = document.getElementById('collapse-list-btn');
+    this.restoreListBtn = document.getElementById('restore-list-btn');
     this.segBtns = document.querySelectorAll('.seg-btn');
     this.dataExportBtn = document.getElementById('data-export');
     this.dataImportBtn = document.getElementById('data-import-btn');
@@ -108,6 +111,7 @@ class NovaApp {
     this.tooltip.className = 'canvas-tooltip';
     document.body.appendChild(this.tooltip);
     this.applySavedTheme();
+    this.applySavedListState();
   }
 
   initCanvas() {
@@ -127,13 +131,25 @@ class NovaApp {
     document.documentElement.dataset.theme = nextTheme;
     localStorage.setItem('nova_theme', nextTheme);
     if (this.themeToggleBtn) {
-      this.themeToggleBtn.innerText = nextTheme === 'dark' ? '日间' : '夜间';
+      this.themeToggleBtn.innerText = nextTheme === 'dark' ? '☀' : '☾';
       this.themeToggleBtn.title = nextTheme === 'dark' ? '切换日间模式' : '切换夜间模式';
+      this.themeToggleBtn.setAttribute('aria-label', this.themeToggleBtn.title);
     }
   }
 
   isDarkTheme() {
     return document.documentElement.dataset.theme === 'dark';
+  }
+
+  applySavedListState() {
+    const collapsed = localStorage.getItem('nova_list_collapsed') === 'true';
+    this.setListCollapsed(collapsed);
+  }
+
+  setListCollapsed(collapsed) {
+    if (!this.notesSplitView) return;
+    this.notesSplitView.classList.toggle('list-collapsed', collapsed);
+    localStorage.setItem('nova_list_collapsed', String(collapsed));
   }
 
   resizeCanvas() {
@@ -341,6 +357,8 @@ class NovaApp {
       this.searchInput.focus();
     });
     this.themeToggleBtn.addEventListener('click', () => this.setTheme(this.isDarkTheme() ? 'light' : 'dark'));
+    this.collapseListBtn.addEventListener('click', () => this.setListCollapsed(true));
+    this.restoreListBtn.addEventListener('click', () => this.setListCollapsed(false));
     this.dataExportBtn.addEventListener('click', () => this.exportData());
     this.dataImportBtn.addEventListener('click', () => this.dataImportFile.click());
     this.dataImportFile.addEventListener('change', e => this.importData(e));
@@ -647,7 +665,7 @@ class NovaApp {
         if (pos.x < -100 || pos.x > this.canvas.width + 100 || pos.y < -100 || pos.y > this.canvas.height + 100) continue;
         const config = MOOD_CONFIG[star.mood] || MOOD_CONFIG.peaceful;
         const isHovered = this.hoveredStar === star;
-        const radius = (5.5 + Math.min(5, star.content.length / 90)) * Math.sqrt(this.camera.zoom);
+        const radius = (7 + Math.min(6, star.content.length / 80)) * Math.sqrt(this.camera.zoom);
         this.ctx.fillStyle = config.color;
         this.ctx.beginPath();
         this.ctx.arc(pos.x, pos.y, (isHovered ? radius * 1.25 : radius) * 0.75, 0, Math.PI * 2);

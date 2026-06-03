@@ -35,7 +35,7 @@
         <button class="text-btn" id="data-export" title="导出数据">导出</button>
         <button class="text-btn" id="data-import-btn" title="导入数据">导入</button>
         <input type="file" id="data-import-file" hidden accept=".json">
-        <button class="text-btn" id="theme-toggle" title="切换夜间模式">夜间</button>
+        <button class="icon-text-btn" id="theme-toggle" title="切换夜间模式" aria-label="切换夜间模式">☾</button>
         <button class="primary-btn" id="add-diary-btn" title="新增日记">写日记</button>
       </div>
     </header>
@@ -54,8 +54,13 @@
         <section class="view-pane" id="pane-list">
           <div class="notes-split-view">
             <div class="notes-list-pane">
+              <div class="notes-list-toolbar">
+                <span>日记</span>
+                <button class="icon-text-btn compact" id="collapse-list-btn" title="隐藏列表" aria-label="隐藏列表">◀</button>
+              </div>
               <div class="notes-list" id="notes-list-container"></div>
             </div>
+            <button class="list-restore-btn" id="restore-list-btn" title="显示列表" aria-label="显示列表">☰</button>
             <div class="notes-detail-pane" id="notes-detail-container">
               <div class="notes-empty-state">
                 <h3>选择一篇日记</h3>
