@@ -62,6 +62,8 @@ class NovaApp {
     this.camera = { x: 0, y: 0, zoom: 1, targetX: 0, targetY: 0, targetZoom: 1, isTransitioning: false, transitionProgress: 0 };
     this.drag = { isDragging: false, startX: 0, startY: 0, dragged: false };
     this.mouse = { x: 0, y: 0, canvasX: 0, canvasY: 0 };
+    this.bgStars = [];
+    this.startTime = (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
     this.initDOMRefs();
     this.initCanvas();
@@ -69,6 +71,7 @@ class NovaApp {
     this.bindEvents();
     this.updateStats();
     this.renderNotesList();
+    this.initBackgroundStars();
     this.animate();
   }
 
@@ -1000,16 +1003,11 @@ class NovaApp {
     }
     if (this.currentView === 'galaxy') {
       const darkTheme = this.isDarkTheme();
-      const canvasBg = darkTheme ? '#0f1115' : '#fbfbfb';
-      const defaultLineColor = darkTheme ? 'rgba(155, 155, 164, 0.20)' : 'rgba(113, 113, 122, 0.16)';
-      const manualLineColor = darkTheme ? 'rgba(139, 123, 245, 0.50)' : 'rgba(110, 86, 207, 0.38)';
-      const pointStrokeColor = darkTheme ? '#0f1115' : '#fbfbfb';
-      const labelColor = darkTheme ? 'rgba(155, 155, 164, 0.68)' : 'rgba(113, 113, 122, 0.68)';
-      const labelActiveColor = darkTheme ? '#e3e3e6' : '#18181b';
-      this.ctx.fillStyle = canvasBg;
-      this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      const pal = this.getGalaxyPalette(darkTheme);
+      const time = ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - this.startTime) / 1000;
       const cx = this.canvas.width / 2;
       const cy = this.canvas.height / 2;
+      this.renderSpaceBackground(cx, cy, pal, time);
       const visibleIds = new Set(this.filteredDiaries.map(star => star.id));
       const drawLink = link => {
           if (!visibleIds.has(link.from) || !visibleIds.has(link.to)) return;
@@ -1025,24 +1023,25 @@ class NovaApp {
       };
       const defaultLinks = this.getDefaultLinks();
       if (defaultLinks.length > 0) {
-        this.ctx.strokeStyle = defaultLineColor;
-        this.ctx.lineWidth = 1.2 * Math.sqrt(this.camera.zoom);
+        this.ctx.strokeStyle = pal.defaultLine;
+        this.ctx.lineWidth = 1 * Math.sqrt(this.camera.zoom);
         defaultLinks.forEach(drawLink);
       }
-      if (this.links.length > 0) {
-        this.ctx.strokeStyle = manualLineColor;
-        this.ctx.lineWidth = 1.6 * Math.sqrt(this.camera.zoom);
-        this.links.forEach(link => {
-          if (this.isDefaultLink(link.from, link.to)) return;
-          drawLink(link);
-        });
+      const manualLinks = this.links.filter(link => !this.isDefaultLink(link.from, link.to));
+      if (manualLinks.length > 0) {
+        this.ctx.strokeStyle = pal.manualGlow;
+        this.ctx.lineWidth = 4 * Math.sqrt(this.camera.zoom);
+        manualLinks.forEach(drawLink);
+        this.ctx.strokeStyle = pal.manualLine;
+        this.ctx.lineWidth = 1.4 * Math.sqrt(this.camera.zoom);
+        manualLinks.forEach(drawLink);
       }
       if (this.pendingLinkFromId) {
         const from = this.diaries.find(star => star.id === this.pendingLinkFromId);
         if (from && this.hoveredStar && this.hoveredStar.id !== from.id) {
           const fromPos = this.universeToScreen(from.x, from.y);
           const toPos = this.universeToScreen(this.hoveredStar.x, this.hoveredStar.y);
-          this.ctx.strokeStyle = darkTheme ? 'rgba(139, 123, 245, 0.55)' : 'rgba(110, 86, 207, 0.45)';
+          this.ctx.strokeStyle = pal.pendingLine;
           this.ctx.lineWidth = 1.2 * Math.sqrt(this.camera.zoom);
           this.ctx.setLineDash([6, 6]);
           this.ctx.beginPath();
@@ -1054,55 +1053,10 @@ class NovaApp {
       }
       for (const star of this.filteredDiaries) {
         const pos = this.universeToScreen(star.x, star.y);
-        if (pos.x < -100 || pos.x > this.canvas.width + 100 || pos.y < -100 || pos.y > this.canvas.height + 100) continue;
-        const color = this.getStarColor(star);
-        const isHovered = this.hoveredStar === star;
-        const isSelected = this.selectedNoteId === star.id;
-        const radius = (7 + Math.min(6, star.content.length / 80)) * Math.sqrt(this.camera.zoom);
-        if (isHovered) {
-          this.ctx.strokeStyle = darkTheme ? 'rgba(53, 167, 255, 0.42)' : 'rgba(110, 86, 207, 0.32)';
-          this.ctx.lineWidth = Math.max(1, 1.1 * Math.sqrt(this.camera.zoom));
-          this.ctx.beginPath();
-          this.ctx.arc(pos.x, pos.y, radius * 1.25, 0, Math.PI * 2);
-          this.ctx.stroke();
-          this.ctx.beginPath();
-          this.ctx.moveTo(pos.x - radius * 1.75, pos.y);
-          this.ctx.lineTo(pos.x - radius * 1.25, pos.y);
-          this.ctx.moveTo(pos.x + radius * 1.25, pos.y);
-          this.ctx.lineTo(pos.x + radius * 1.75, pos.y);
-          this.ctx.moveTo(pos.x, pos.y - radius * 1.75);
-          this.ctx.lineTo(pos.x, pos.y - radius * 1.25);
-          this.ctx.moveTo(pos.x, pos.y + radius * 1.25);
-          this.ctx.lineTo(pos.x, pos.y + radius * 1.75);
-          this.ctx.stroke();
-        }
-        this.ctx.fillStyle = color;
-        this.ctx.beginPath();
-        this.ctx.arc(pos.x, pos.y, (isHovered ? radius * 1.25 : radius) * 0.75, 0, Math.PI * 2);
-        this.ctx.fill();
-        this.ctx.strokeStyle = pointStrokeColor;
-        this.ctx.lineWidth = Math.max(1.2, 1.8 * Math.sqrt(this.camera.zoom));
-        this.ctx.stroke();
-        if (isSelected) {
-          this.ctx.strokeStyle = darkTheme ? 'rgba(227, 227, 230, 0.62)' : 'rgba(24, 24, 27, 0.42)';
-          this.ctx.lineWidth = Math.max(1.2, 1.5 * Math.sqrt(this.camera.zoom));
-          this.ctx.beginPath();
-          this.ctx.arc(pos.x, pos.y, radius * 1.08, 0, Math.PI * 2);
-          this.ctx.stroke();
-        }
-        const isHighlight = isHovered || this.selectedNoteId === star.id;
-        this.ctx.fillStyle = isHighlight ? labelActiveColor : labelColor;
-        this.ctx.font = `${isHighlight ? '600' : '400'} ${Math.max(9.5, 11 * Math.sqrt(this.camera.zoom))}px "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-        this.ctx.textAlign = 'center';
-        this.ctx.textBaseline = 'top';
-        const textOffset = Math.max(11, radius * 1.5 + 3);
-        this.ctx.fillText(star.date.substring(5), pos.x, pos.y + textOffset);
-        if (isHovered) {
-          this.ctx.fillStyle = color;
-          this.ctx.font = `600 ${Math.max(10.5, 12 * Math.sqrt(this.camera.zoom))}px "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-          this.ctx.fillText(star.title, pos.x, pos.y - textOffset - 6);
-        }
+        if (pos.x < -120 || pos.x > this.canvas.width + 120 || pos.y < -120 || pos.y > this.canvas.height + 120) continue;
+        this.drawDiaryStar(star, pos, pal, time);
       }
+      this.renderVignette(cx, cy, pal);
     }
     requestAnimationFrame(() => this.animate());
   }
@@ -1113,6 +1067,227 @@ class NovaApp {
 
   getStarColor(star) {
     return WEATHER_COLORS[star.weather] || WEATHER_COLORS.sunny;
+  }
+
+  // 主题化的星图调色板：浅色为淡蓝灰星盘，深色为深空辉光
+  getGalaxyPalette(darkTheme) {
+    if (darkTheme) {
+      return {
+        baseTop: '#0b0e16',
+        baseBottom: '#05070c',
+        nebula: ['rgba(110, 86, 207, 0.12)', 'rgba(22, 119, 255, 0.09)', 'rgba(139, 123, 245, 0.08)'],
+        bgStar: '220, 228, 245',
+        grid: 'rgba(150, 162, 196, 0.05)',
+        defaultLine: 'rgba(150, 160, 188, 0.16)',
+        manualGlow: 'rgba(139, 123, 245, 0.16)',
+        manualLine: 'rgba(170, 156, 252, 0.62)',
+        pendingLine: 'rgba(139, 123, 245, 0.55)',
+        haloInner: 0.85,
+        haloMid: 0.30,
+        starCore: '#ffffff',
+        spike: '#ffffff',
+        selectRing: 'rgba(227, 227, 230, 0.55)',
+        label: 'rgba(150, 162, 196, 0.6)',
+        labelActive: '#e8eaf0',
+        vignette: 'rgba(0, 0, 0, 0.55)'
+      };
+    }
+    return {
+      baseTop: '#f6f7fb',
+      baseBottom: '#e8ebf3',
+      nebula: ['rgba(110, 86, 207, 0.06)', 'rgba(22, 119, 255, 0.05)', 'rgba(139, 123, 245, 0.045)'],
+      bgStar: '92, 104, 138',
+      grid: 'rgba(80, 92, 124, 0.05)',
+      defaultLine: 'rgba(90, 102, 134, 0.18)',
+      manualGlow: 'rgba(110, 86, 207, 0.10)',
+      manualLine: 'rgba(110, 86, 207, 0.5)',
+      pendingLine: 'rgba(110, 86, 207, 0.45)',
+      haloInner: 0.55,
+      haloMid: 0.16,
+      starCore: '#ffffff',
+      spike: '#6e56cf',
+      selectRing: 'rgba(24, 24, 27, 0.4)',
+      label: 'rgba(80, 92, 124, 0.62)',
+      labelActive: '#1c1f2b',
+      vignette: 'rgba(40, 50, 80, 0.1)'
+    };
+  }
+
+  // 固定种子的伪随机数（mulberry32），保证背景星场每次位置一致、不抖动
+  seededRandom(seed) {
+    let state = seed >>> 0;
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), 1 | t);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // 预生成背景星场：每颗星带 depth（视差系数 + 远近亮度）与独立闪烁相位
+  initBackgroundStars() {
+    const rand = this.seededRandom(20260605);
+    const count = 260;
+    const range = 4200;
+    this.bgStars = [];
+    for (let i = 0; i < count; i++) {
+      const depth = 0.12 + rand() * 0.4;
+      this.bgStars.push({
+        x: (rand() * 2 - 1) * range,
+        y: (rand() * 2 - 1) * range,
+        r: 0.5 + rand() * 1.4,
+        depth,
+        baseAlpha: (0.25 + rand() * 0.5) * (0.5 + depth),
+        phase: rand() * Math.PI * 2,
+        speed: 0.6 + rand() * 1.6,
+        twinkles: rand() > 0.45
+      });
+    }
+  }
+
+  // 由日记 id 派生稳定的闪烁相位，让每颗日记星错峰呼吸
+  starPhase(id) {
+    let h = 0;
+    for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) >>> 0;
+    return (h % 1000) / 1000 * Math.PI * 2;
+  }
+
+  hexToRgba(hex, alpha) {
+    const v = String(hex).replace('#', '');
+    const n = v.length === 3 ? v.split('').map(c => c + c).join('') : v;
+    const r = parseInt(n.slice(0, 2), 16);
+    const g = parseInt(n.slice(2, 4), 16);
+    const b = parseInt(n.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  // 背景层：底色渐变 → 星云 → 视差星场 → 星盘同心圆
+  renderSpaceBackground(cx, cy, pal, time) {
+    const ctx = this.ctx;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+
+    const base = ctx.createLinearGradient(0, 0, 0, h);
+    base.addColorStop(0, pal.baseTop);
+    base.addColorStop(1, pal.baseBottom);
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, w, h);
+
+    const span = Math.max(w, h);
+    const clouds = [
+      [w * 0.24, h * 0.2, span * 0.5, pal.nebula[0]],
+      [w * 0.8, h * 0.34, span * 0.45, pal.nebula[1]],
+      [w * 0.52, h * 0.86, span * 0.55, pal.nebula[2]]
+    ];
+    for (const [nx, ny, nr, ncolor] of clouds) {
+      const g = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr);
+      g.addColorStop(0, ncolor);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    for (const s of this.bgStars) {
+      const p = s.depth;
+      const z = 1 + (this.camera.zoom - 1) * (0.3 + p * 0.6);
+      const sx = (s.x - this.camera.x * p) * z + cx;
+      const sy = (s.y - this.camera.y * p) * z + cy;
+      if (sx < -10 || sx > w + 10 || sy < -10 || sy > h + 10) continue;
+      const tw = s.twinkles ? 0.55 + 0.45 * Math.sin(time * s.speed + s.phase) : 1;
+      ctx.fillStyle = `rgba(${pal.bgStar}, ${(s.baseAlpha * tw).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, s.r * Math.sqrt(z), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const origin = this.universeToScreen(0, 0);
+    ctx.strokeStyle = pal.grid;
+    ctx.lineWidth = 1;
+    for (let r = 240; r <= 1680; r += 240) {
+      ctx.beginPath();
+      ctx.arc(origin.x, origin.y, r * this.camera.zoom, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // 单颗日记星：辉光光晕 → 星芒 → 实色星体 → 亮核 → 选中环 → 标签
+  drawDiaryStar(star, pos, pal, time) {
+    const ctx = this.ctx;
+    const zoom = this.camera.zoom;
+    const color = this.getStarColor(star);
+    const isHovered = this.hoveredStar === star;
+    const isSelected = this.selectedNoteId === star.id;
+    const radius = (7 + Math.min(6, star.content.length / 80)) * Math.sqrt(zoom);
+    const twinkle = 0.85 + 0.15 * Math.sin(time * 1.5 + this.starPhase(star.id));
+    const glowR = radius * (isHovered ? 3.6 : isSelected ? 3.0 : 2.4) * twinkle;
+
+    const halo = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, glowR);
+    halo.addColorStop(0, this.hexToRgba(color, pal.haloInner));
+    halo.addColorStop(0.45, this.hexToRgba(color, pal.haloMid));
+    halo.addColorStop(1, this.hexToRgba(color, 0));
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isHovered || isSelected) {
+      const reach = glowR * 1.25;
+      ctx.strokeStyle = this.hexToRgba(pal.spike, 0.45 * twinkle);
+      ctx.lineWidth = Math.max(0.6, 0.8 * Math.sqrt(zoom));
+      ctx.beginPath();
+      ctx.moveTo(pos.x - reach, pos.y);
+      ctx.lineTo(pos.x + reach, pos.y);
+      ctx.moveTo(pos.x, pos.y - reach);
+      ctx.lineTo(pos.x, pos.y + reach);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, radius * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = this.hexToRgba(pal.starCore, 0.95);
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, radius * 0.3 * twinkle, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isSelected) {
+      ctx.strokeStyle = pal.selectRing;
+      ctx.lineWidth = Math.max(1, 1.3 * Math.sqrt(zoom));
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, radius * 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    const isHighlight = isHovered || isSelected;
+    const textOffset = Math.max(12, glowR * 0.7 + 4);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = isHighlight ? pal.labelActive : pal.label;
+    ctx.font = `${isHighlight ? 500 : 400} ${Math.max(9, 10.5 * Math.sqrt(zoom))}px "Geist Mono", ui-monospace, SFMono-Regular, Consolas, monospace`;
+    ctx.textBaseline = 'top';
+    ctx.fillText(star.date.substring(5), pos.x, pos.y + textOffset);
+    if (isHovered) {
+      ctx.fillStyle = pal.labelActive;
+      ctx.font = `600 ${Math.max(11, 12.5 * Math.sqrt(zoom))}px "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(star.title, pos.x, pos.y - textOffset - 2);
+    }
+  }
+
+  // 暗角：径向压暗四角，聚焦中心，强化「望向深空」的感觉
+  renderVignette(cx, cy, pal) {
+    const ctx = this.ctx;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    const inner = Math.min(w, h) * 0.32;
+    const outer = Math.max(w, h) * 0.78;
+    const vg = ctx.createRadialGradient(cx, cy, inner, cx, cy, outer);
+    vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vg.addColorStop(1, pal.vignette);
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, w, h);
   }
 
 }
