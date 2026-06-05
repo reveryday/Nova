@@ -45,3 +45,5 @@ Pull requests should include a short summary, testing steps performed, screensho
 ## Agent-Specific Instructions
 
 Before editing, inspect the relevant root files and avoid unrelated rewrites. Prefer small, direct changes that preserve the current macOS-light visual direction and Vite-only dependency footprint.
+
+When updating the Nova icon, update every icon surface together: web assets referenced by `index.html`, all generated Tauri icons under `src-tauri/icons/`, and the Windows installer/executable resources. After regenerating icons with the Tauri icon command, run a clean desktop rebuild so the new `.ico` is embedded in `src-tauri/target/release/nova.exe`; if installed Windows shortcuts still show the old icon, refresh the Start Menu/Desktop shortcut `IconLocation`, remove stale duplicate shortcuts, and clear/restart Windows Explorer icon cache before considering the update complete.

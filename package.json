@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "description": "A minimal local diary app with a star-map view.",
-  "author": "Nova",
+  "author": "Wens",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
